@@ -352,8 +352,26 @@ const JOINING_BONUS_BY_CLASS = { bike: 100, auto: 100, car: 150 };
 const resolveJoiningBonus = async (driverId) => {
   const driver = await Driver.findById(driverId).lean();
   const classes = driver ? await getDriverVehicleClasses(driver) : [];
+  const walletSettings = await getWalletSettings();
+
+  // Per-class amount from admin (`joining_bonus_<class>`), falling back to the
+  // built-in default for that class, then the env value. A driver on several
+  // classes gets the richest of them.
+  const amountForClass = (vehicleClass) => {
+    const adminValue = walletSettings[`joining_bonus_${vehicleClass}`];
+    if (
+      adminValue !== undefined &&
+      adminValue !== null &&
+      String(adminValue).trim() !== '' &&
+      Number.isFinite(Number(adminValue))
+    ) {
+      return Number(adminValue);
+    }
+    return JOINING_BONUS_BY_CLASS[vehicleClass];
+  };
+
   const amounts = classes
-    .map((vehicleClass) => JOINING_BONUS_BY_CLASS[vehicleClass])
+    .map((vehicleClass) => amountForClass(vehicleClass))
     .filter((value) => Number.isFinite(value));
 
   if (amounts.length > 0) {
@@ -385,6 +403,12 @@ export const syncDriverWalletBlockedFlag = async (driverId) => {
 };
 
 export const grantDriverJoiningBonus = async ({ driverId, grantedBy = null }) => {
+  // Admin master toggle for the driver joining bonus. Off => no bonus to anyone.
+  const walletSettings = await getWalletSettings();
+  if (!isEnabledSetting(walletSettings.enable_joining_bonus, true)) {
+    return null;
+  }
+
   const { amount: bonusAmount, classes: bonusClasses } = await resolveJoiningBonus(driverId);
   const amount = normalizeAmount(bonusAmount);
 

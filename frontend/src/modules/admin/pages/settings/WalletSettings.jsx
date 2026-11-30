@@ -34,6 +34,24 @@ const AMOUNT_FIELDS = [
     help: 'Kept here for owner wallet rules.',
     placeholder: '-500',
   },
+  {
+    name: 'joining_bonus_bike',
+    label: 'Joining bonus — Bike',
+    help: 'One-time bonus credited to a bike driver on approval (when the joining bonus is on).',
+    placeholder: '100',
+  },
+  {
+    name: 'joining_bonus_auto',
+    label: 'Joining bonus — Auto',
+    help: 'One-time bonus credited to an auto driver on approval (when the joining bonus is on).',
+    placeholder: '100',
+  },
+  {
+    name: 'joining_bonus_car',
+    label: 'Joining bonus — Car',
+    help: 'One-time bonus credited to a car driver on approval (when the joining bonus is on).',
+    placeholder: '150',
+  },
 ];
 
 const SWITCH_FIELDS = [
@@ -61,6 +79,11 @@ const SWITCH_FIELDS = [
     name: 'show_wallet_feature_on_mobile_app',
     label: 'Wallet feature on mobile app',
     help: 'Master mobile visibility flag for wallet features.',
+  },
+  {
+    name: 'enable_joining_bonus',
+    label: 'Driver joining bonus',
+    help: 'One-time bonus to new drivers on approval (amount per vehicle type above). Off = no bonus to anyone.',
   },
 ];
 
