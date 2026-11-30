@@ -153,6 +153,7 @@ const resolveWalletRules = async () => {
     minimumTransferAmount: toNonNegativeNumber(walletSettings.minimum_wallet_amount_for_transfer, 0),
     isWalletEnabled: isEnabledSetting(walletSettings.show_wallet_feature_for_driver, true),
     isTransferEnabled: isEnabledSetting(walletSettings.enable_wallet_transfer_driver, true),
+    walletFeatureEnabled: isEnabledSetting(walletSettings.show_wallet_feature_on_mobile_app, true),
   };
 };
 
@@ -190,6 +191,7 @@ export const serializeDriverWallet = async (driver) => {
     availableForOrders: wallet.availableForOrders,
     isWalletEnabled: wallet.rules.isWalletEnabled,
     isTransferEnabled: wallet.rules.isTransferEnabled,
+    walletFeatureEnabled: wallet.rules.walletFeatureEnabled,
     minimumTopUpAmount: wallet.rules.minimumTopUpAmount,
     minimumTransferAmount: wallet.rules.minimumTransferAmount,
     isBlocked: !wallet.rules.isWalletEnabled || ((wallet.isBlocked || isBelowMinimumBalance) && !covered),

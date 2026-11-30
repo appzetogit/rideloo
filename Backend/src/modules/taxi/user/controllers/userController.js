@@ -16,6 +16,7 @@ import { env } from '../../../../config/env.js';
 import { uploadDataUrl } from '../../../../utils/fileUpload.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import { getTransportRideSettings } from '../../services/transportSettingsService.js';
+import { getWalletSettings } from '../../services/appSettingsService.js';
 import {
   consumeUserSignupSession,
   requireVerifiedUserSignupSession,
@@ -2107,9 +2108,18 @@ export const getUserWallet = async (req, res) => {
   const wallet = await UserWallet.findOne({ userId }).select('balance refundWallet transactions').slice('transactions', -10).lean();
   const transactions = Array.isArray(wallet?.transactions) ? wallet.transactions : [];
 
+  // Admin master "Wallet feature on mobile app" switch. Defaults true when the
+  // setting is unset so the app keeps the wallet visible.
+  const walletSettings = await getWalletSettings();
+  const rawWalletFlag = walletSettings?.show_wallet_feature_on_mobile_app;
+  const walletFeatureEnabled =
+    rawWalletFlag === undefined || rawWalletFlag === null || rawWalletFlag === ''
+      ? true
+      : ['1', 'true', 'yes', 'on'].includes(String(rawWalletFlag).trim().toLowerCase());
+
   res.json({
     success: true,
-    data: buildUserWalletPayload({ ...wallet, transactions }),
+    data: { ...buildUserWalletPayload({ ...wallet, transactions }), walletFeatureEnabled },
   });
 };
 
