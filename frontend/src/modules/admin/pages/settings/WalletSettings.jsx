@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ChevronRight,
   Loader2,
+  Rocket,
   Save,
   ShieldCheck,
   Wallet,
@@ -9,47 +11,68 @@ import {
 import toast from 'react-hot-toast';
 import api from '../../../../shared/api/axiosInstance';
 
+// NOTE: `name` keys below are the exact backend setting keys — DO NOT change them.
+// Only labels/help/badges are presentation.
+
+const BADGE_STYLES = {
+  critical: 'bg-red-100 text-red-700',
+  affects: 'bg-orange-100 text-orange-700',
+  safe: 'bg-green-100 text-green-700',
+};
+const BADGE_LABELS = {
+  critical: 'Critical',
+  affects: 'Affects apps',
+  safe: 'Safe',
+};
+
 const AMOUNT_FIELDS = [
   {
     name: 'driver_wallet_minimum_amount_to_get_an_order',
-    label: 'Driver minimum balance to get orders',
-    help: 'Driver app blocks new orders when wallet balance is below this amount. Use a negative value to allow cash debt.',
-    placeholder: '-500',
+    label: 'Minimum wallet balance to receive rides',
+    badge: 'critical',
+    help: 'A driver can only accept rides while their wallet balance is at or above this value (a daily pass can waive it). Use 0 to allow any non-negative balance, or a negative value (e.g. -1000) to let drivers go into debt and still get rides. A high value here can silently stop many drivers.',
+    placeholder: '0',
   },
   {
     name: 'minimum_amount_added_to_wallet',
-    label: 'Minimum driver top-up amount',
-    help: 'Driver cannot add less than this amount from the wallet page.',
+    label: 'Minimum top-up amount',
+    badge: 'safe',
+    help: 'Smallest amount a driver can add from the wallet page. Does not affect rides.',
     placeholder: '500',
   },
   {
     name: 'minimum_wallet_amount_for_transfer',
-    label: 'Minimum transfer amount',
-    help: 'Shown to drivers as the minimum amount for wallet transfers.',
+    label: 'Minimum withdrawal amount',
+    badge: 'safe',
+    help: 'Smallest amount a driver can withdraw/transfer. Does not affect rides.',
     placeholder: '100',
   },
   {
     name: 'owner_wallet_minimum_amount_to_get_an_order',
     label: 'Owner minimum balance to get orders',
-    help: 'Kept here for owner wallet rules.',
-    placeholder: '-500',
+    badge: 'safe',
+    help: 'Kept here for owner wallet rules. Does not affect regular drivers or riders.',
+    placeholder: '100',
   },
   {
     name: 'joining_bonus_bike',
     label: 'Joining bonus — Bike',
-    help: 'One-time bonus credited to a bike driver on approval (when the joining bonus is on).',
+    badge: 'affects',
+    help: 'One-time amount credited to a new bike driver on approval (only when "Driver joining bonus" is ON). Set 0 to give nothing for this type.',
     placeholder: '100',
   },
   {
     name: 'joining_bonus_auto',
     label: 'Joining bonus — Auto',
-    help: 'One-time bonus credited to an auto driver on approval (when the joining bonus is on).',
+    badge: 'affects',
+    help: 'One-time amount credited to a new auto driver on approval (only when "Driver joining bonus" is ON). Set 0 to give nothing for this type.',
     placeholder: '100',
   },
   {
     name: 'joining_bonus_car',
     label: 'Joining bonus — Car',
-    help: 'One-time bonus credited to a car driver on approval (when the joining bonus is on).',
+    badge: 'affects',
+    help: 'One-time amount credited to a new car driver on approval (only when "Driver joining bonus" is ON). Set 0 to give nothing for this type.',
     placeholder: '150',
   },
 ];
@@ -57,40 +80,71 @@ const AMOUNT_FIELDS = [
 const SWITCH_FIELDS = [
   {
     name: 'show_wallet_feature_for_driver',
-    label: 'Driver wallet enabled',
-    help: 'Controls whether the driver wallet can be used.',
+    label: 'Driver wallet system (ride gate)',
+    badge: 'critical',
+    help: 'Master switch for the driver wallet. Turning this OFF blocks EVERY driver from accepting any ride (server returns "Driver wallet is disabled by admin"). This is NOT how you hide the wallet in the app — use "Show wallet in apps" below for that. Keep this ON in normal operation.',
+    confirmOn: 'off',
+    confirmText:
+      'STOP ALL RIDE ACCEPTANCE?\n\nTurning this OFF blocks EVERY driver from accepting rides across the whole platform. Riders will not get any drivers. Only do this to fully shut the service.\n\nContinue?',
   },
   {
     name: 'enable_wallet_transfer_driver',
-    label: 'Driver wallet transfer enabled',
-    help: 'Controls the transfer status shown in driver wallet.',
+    label: 'Driver withdrawals enabled',
+    badge: 'affects',
+    help: 'Lets drivers withdraw/transfer their wallet balance to a bank account. OFF → the Withdraw button is disabled in the driver app. Does not affect ride acceptance.',
   },
   {
     name: 'show_wallet_feature_for_owner',
     label: 'Owner wallet enabled',
-    help: 'Keeps owner wallet visibility controlled from here too.',
+    badge: 'safe',
+    help: 'Owner wallet visibility. Does not affect regular drivers or riders.',
   },
   {
     name: 'enable_wallet_transfer_owner',
-    label: 'Owner wallet transfer enabled',
-    help: 'Controls owner wallet transfer availability.',
+    label: 'Owner withdrawals enabled',
+    badge: 'safe',
+    help: 'Owner wallet withdrawals. Does not affect regular drivers or riders.',
   },
   {
     name: 'show_wallet_feature_on_mobile_app',
-    label: 'Wallet feature on mobile app',
-    help: 'Master mobile visibility flag for wallet features.',
+    label: 'Show wallet in apps (off = Coming soon)',
+    badge: 'affects',
+    help: 'Controls whether the wallet is visible in the driver and rider apps. OFF → both apps show a "Coming soon" screen and hide every wallet entry point (balance card, Add Money, drawer/profile wallet tiles). ON → the normal wallet is shown. This only changes visibility — it does NOT affect rides, cash collection, commission, or earnings.',
+    confirmOn: 'off',
+    confirmText:
+      'Hide the wallet in both apps?\n\nDrivers and riders will see a "Coming soon" screen instead of the wallet and cannot top up. Rides and cash payments keep working normally. Use this while online top-ups (Razorpay) are not live.\n\nContinue?',
   },
   {
     name: 'enable_joining_bonus',
     label: 'Driver joining bonus',
-    help: 'One-time bonus to new drivers on approval (amount per vehicle type above). Off = no bonus to anyone.',
+    badge: 'affects',
+    help: 'Gives a one-time bonus to a new driver when the admin approves them (amount per vehicle type set above). OFF → no joining bonus to anyone. This is real money credited to the driver wallet.',
+    confirmOn: 'on',
+    confirmText:
+      'Start paying joining bonus?\n\nEvery newly approved driver will receive the bonus amount for their vehicle type (Bike/Auto/Car above). This is real money credited to their wallet.\n\nContinue?',
   },
 ];
 
 const isEnabled = (value) => ['1', 'true', 'yes', 'on'].includes(String(value ?? '1').trim().toLowerCase());
 
+const Badge = ({ badge }) => {
+  if (!badge) return null;
+  return (
+    <span className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${BADGE_STYLES[badge]}`}>
+      {BADGE_LABELS[badge]}
+    </span>
+  );
+};
+
 const Stat = ({ label, value, tone = 'gray' }) => {
-  const toneClass = tone === 'green' ? 'text-green-700 bg-green-50' : 'text-gray-900 bg-gray-100';
+  const toneClass =
+    tone === 'green'
+      ? 'text-green-700 bg-green-50'
+      : tone === 'red'
+      ? 'text-red-700 bg-red-50'
+      : tone === 'orange'
+      ? 'text-orange-700 bg-orange-50'
+      : 'text-gray-900 bg-gray-100';
 
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-4">
@@ -102,7 +156,10 @@ const Stat = ({ label, value, tone = 'gray' }) => {
 
 const AmountField = ({ field, value, onChange }) => (
   <label className="block rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-    <span className="text-sm font-bold text-gray-900">{field.label}</span>
+    <span className="text-sm font-bold text-gray-900">
+      {field.label}
+      <Badge badge={field.badge} />
+    </span>
     <span className="mt-1 block text-xs font-medium leading-relaxed text-gray-500">{field.help}</span>
     <input
       type="number"
@@ -122,7 +179,10 @@ const SwitchField = ({ field, checked, onToggle }) => (
     className="flex w-full items-center justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm hover:bg-gray-50 transition-colors"
   >
     <span>
-      <span className="block text-sm font-bold text-gray-900">{field.label}</span>
+      <span className="block text-sm font-bold text-gray-900">
+        {field.label}
+        <Badge badge={field.badge} />
+      </span>
       <span className="mt-1 block text-xs font-medium leading-relaxed text-gray-500">{field.help}</span>
     </span>
     <span className={`relative flex items-center h-7 w-12 shrink-0 rounded-full p-1 transition-colors ${checked ? 'bg-yellow-400' : 'bg-gray-300'}`}>
@@ -182,7 +242,36 @@ const WalletSettings = () => {
   };
 
   const handleToggle = (name) => {
+    const field = SWITCH_FIELDS.find((f) => f.name === name);
+    const currentlyOn = isEnabled(settings[name]);
+    const goingTo = currentlyOn ? 'off' : 'on';
+
+    if (field?.confirmOn === goingTo && field.confirmText) {
+      // Native confirm — zero layout risk, cannot break the page.
+      if (!window.confirm(field.confirmText)) return;
+    }
+
     setSettings((prev) => ({ ...prev, [name]: isEnabled(prev[name]) ? '0' : '1' }));
+  };
+
+  const applyLaunchMode = () => {
+    const ok = window.confirm(
+      'Apply Launch Mode?\n\n' +
+        '• Wallet hidden in apps ("Coming soon")\n' +
+        '• Driver joining bonus OFF\n' +
+        '• Driver wallet system (ride gate) kept ON — rides keep working\n\n' +
+        'Note: commission is set per vehicle on the Set Price page — set it to 0 there separately for a commission-free launch.\n\n' +
+        'You can revert anytime. Continue?',
+    );
+    if (!ok) return;
+
+    setSettings((prev) => ({
+      ...prev,
+      show_wallet_feature_on_mobile_app: '0',
+      enable_joining_bonus: '0',
+      show_wallet_feature_for_driver: '1',
+    }));
+    toast('Launch Mode applied in the form — press Save to apply.', { icon: '🚀' });
   };
 
   if (loading) {
@@ -192,6 +281,10 @@ const WalletSettings = () => {
       </div>
     );
   }
+
+  const ridesOn = isEnabled(settings.show_wallet_feature_for_driver);
+  const walletShown = isEnabled(settings.show_wallet_feature_on_mobile_app);
+  const bonusOn = isEnabled(settings.enable_joining_bonus);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] p-4 lg:p-6 font-sans">
@@ -204,14 +297,60 @@ const WalletSettings = () => {
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Wallet Settings</h1>
         </div>
-        <button
-          onClick={handleUpdate}
-          disabled={saving}
-          className="flex h-11 w-full lg:w-auto min-w-[120px] items-center justify-center gap-2 rounded-lg bg-yellow-400 px-6 text-sm font-bold text-black shadow-sm transition-colors hover:bg-yellow-500 disabled:opacity-60"
-        >
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-          {saving ? 'Saving...' : 'Save'}
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            onClick={applyLaunchMode}
+            type="button"
+            className="flex h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-5 text-sm font-bold text-gray-900 shadow-sm transition-colors hover:bg-gray-50"
+          >
+            <Rocket size={16} />
+            Launch mode
+          </button>
+          <button
+            onClick={handleUpdate}
+            disabled={saving}
+            className="flex h-11 w-full sm:w-auto min-w-[120px] items-center justify-center gap-2 rounded-lg bg-yellow-400 px-6 text-sm font-bold text-black shadow-sm transition-colors hover:bg-yellow-500 disabled:opacity-60"
+          >
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            {saving ? 'Saving...' : 'Save'}
+          </button>
+        </div>
+      </div>
+
+      {/* Current app state — read-only glance */}
+      <div className="mb-6 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+        <p className="text-sm font-bold text-gray-900">Current app state</p>
+        <p className="mt-1 text-xs text-gray-500">What riders and drivers experience right now, based on the saved settings.</p>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Stat
+            label="Rides"
+            value={ridesOn ? 'ON — drivers can accept' : 'BLOCKED — no ride acceptance'}
+            tone={ridesOn ? 'green' : 'red'}
+          />
+          <Stat
+            label="Wallet in apps"
+            value={walletShown ? 'Shown' : 'Hidden ("Coming soon")'}
+            tone={walletShown ? 'green' : 'orange'}
+          />
+          <Stat
+            label="Joining bonus"
+            value={bonusOn ? 'ON — paid on approval' : 'OFF — no bonus'}
+            tone={bonusOn ? 'green' : 'gray'}
+          />
+        </div>
+        <p className="mt-3 text-[11px] font-medium text-gray-400">
+          Commission (platform cut per ride) is set per vehicle on the Set Price page, not here.
+        </p>
+      </div>
+
+      {/* Never-mix warning */}
+      <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-100 bg-red-50 p-4">
+        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-600" />
+        <p className="text-xs font-medium leading-relaxed text-red-800">
+          <span className="font-bold">"Driver wallet system (ride gate)" and "Show wallet in apps" are different.</span>{' '}
+          To hide the wallet in the apps, use <span className="font-bold">Show wallet in apps</span>. Never turn off the
+          ride gate to hide the wallet — it stops ALL rides across the platform.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.25fr_0.75fr] pb-10">
@@ -271,7 +410,7 @@ const WalletSettings = () => {
           <div className="rounded-2xl border border-yellow-100 bg-yellow-50/50 p-5">
             <p className="text-sm font-bold text-yellow-900">How driver control works</p>
             <p className="mt-2 text-xs font-medium leading-relaxed text-yellow-800">
-              The driver wallet page reads these settings from the backend. Top-up minimum is enforced by the API, and order eligibility uses the driver minimum balance.
+              The driver wallet page reads these settings from the backend. Top-up minimum is enforced by the API, and order eligibility uses the driver minimum balance. Changes take effect within about 30 seconds (settings cache).
             </p>
           </div>
         </div>
